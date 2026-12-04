@@ -5,7 +5,7 @@ import json
 from runtime.dispatch import canonical
 from runtime.errors import BusinessError
 
-from domain import cloth_ledger, shore_map, wind_windows
+from domain import cloth_ledger, mount_frames, shore_map, wind_windows
 from domain.input import boolean, choice, code, integer, require_row
 
 
@@ -76,6 +76,11 @@ def candidates(conn,showing,as_of):
             blocked[place]=risk["wind_block"]
             identity.append((place,item["version"],remaining,wind["code"],risk["wind_block"]))
             continue
+        frame_block=mount_frames.position_block(conn,cloth["code"],item,wind["gust"])
+        if frame_block:
+            blocked[place]=frame_block
+            identity.append((place,item["version"],remaining,wind["code"],frame_block))
+            continue
         records=historical(conn,place,cloth["purpose"],as_of)
         chance,evidence=agreement(records,wind["gust"],as_of)
         local=.10 if showing["origin_sector"]==item["sector"] else 0
@@ -88,7 +93,8 @@ def candidates(conn,showing,as_of):
             "side_gust":risk["side_gust"],"gust":wind["gust"],"score":round(score,7),
         })
         identity.append((place,item["version"],remaining,wind["code"],records))
-    checksum=sha256(canonical({"cloth_version":cloth["version"],"check":stamp["reference"],"basis":identity}).encode()).hexdigest()
+    checksum=sha256(canonical({"cloth_version":cloth["version"],"check":stamp["reference"],
+                               "mounts":mount_frames.mount_evidence_digest(conn),"basis":identity}).encode()).hexdigest()
     return accepted,blocked,checksum
 
 
@@ -115,7 +121,14 @@ def compare_quote(conn,data):
     initial=quote(conn,code(data,"quote"))
     current=docket(conn,initial["docket"])
     now=integer(data,"as_of")
-    available,blocked,stamp=candidates(conn,current,now)
+    try:
+        available,blocked,stamp=candidates(conn,current,now)
+    except BusinessError:
+        # A late mount record can hold the cloth after its quote was prepared.
+        # The quote is still stale; report it without a usable shortlist.
+        return {"quote":initial["quote"],"current":False,"added":[],
+                "removed":[{"position":entry["position"],"reason":"cloth_conditions_changed"}
+                           for entry in initial["options"]]}
     offered={entry["position"] for entry in initial["options"]}
     current_places={entry["position"] for entry in available}
     return {"quote":initial["quote"],"current":stamp==initial["snapshot"],"added":sorted(current_places-offered),

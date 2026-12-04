@@ -4,6 +4,9 @@ from runtime.errors import BusinessError
 from domain import position_ranking, shore_map, stage_handoffs
 
 CLOTH="HARBOR-01"
+FRAME="RACK-A"
+SPARE="RACK-B"
+FRAMES=(("RACK-A","贝棚导轨甲","rail"),("RACK-B","贝棚导轨乙","rail"))
 TIME=26500
 FAVORED="SHELL-SCREEN"
 PLACES=(
@@ -29,7 +32,15 @@ def seed(conn):
     conn.execute("INSERT OR IGNORE INTO wind_cloths VALUES(?, 'backdrop',14,8,'rail','stored',1)",(CLOTH,))
     conn.execute("INSERT OR IGNORE INTO wind_cloths VALUES('WAY-ARROW','directional',11,6,'stand','held',1)")
     conn.execute("INSERT OR IGNORE INTO cloth_checks VALUES('WEAVE-CHECK',?,25200,'rail',1,1)",(CLOTH,))
-    return {"registered_points":len(PLACES),"archives":40,"current_wind_windows":2}
+    for key,label,rig in FRAMES:
+        conn.execute("INSERT OR IGNORE INTO mount_frames VALUES(?,?,?,'available',1)",(key,label,rig))
+    conn.execute("INSERT OR IGNORE INTO frame_checks VALUES('FRAME-CHECK-A',?,25800,'rail',1)",(FRAME,))
+    conn.execute("INSERT OR IGNORE INTO frame_checks VALUES('FRAME-CHECK-B',?,25800,'rail',1)",(SPARE,))
+    # One archived pairing: HARBOR-01 held on frame RACK-A at the quay, so the
+    # quote desk has actual mounting history to judge new pairs against.
+    conn.execute("INSERT OR IGNORE INTO mount_records VALUES(?,?,?,?,?,?,?,?,?,?)",
+        ("MOUNT-ARCH-1",None,CLOTH,FRAME,"TIDE-LANE","WX-E1",25000,"normal","performance",9))
+    return {"registered_points":len(PLACES),"archives":40,"current_wind_windows":2,"mount_frames":len(FRAMES)}
 
 
 def docket_form(key="SHOW-28000",crowd=18):

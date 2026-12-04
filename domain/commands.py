@@ -1,5 +1,5 @@
 """Expose physical placement, wind clearance, replay and fallback routing actions."""
-from domain import cloth_ledger, position_ranking, shore_map, stage_handoffs, wind_windows
+from domain import cloth_ledger, mount_frames, position_ranking, shore_map, stage_handoffs, wind_windows
 
 ALL=("admin","operator","viewer")
 STAFF=("admin","operator")
@@ -28,9 +28,12 @@ OPERATIONS={
     "sign-reroute":wrap(stage_handoffs.sign,ADMIN),"record-performance":wrap(stage_handoffs.close,STAFF),
     "stage-docket":wrap(stage_handoffs.dossier,ALL),"cancel-waiting-stage":wrap(stage_handoffs.revoke_waiting,ADMIN),
     "inspect-live-signature":wrap(stage_handoffs.sightline_status,STAFF),
+    "register-frame":wrap(mount_frames.register,ADMIN),"frame-stock":wrap(mount_frames.stock,ALL),
+    "inspect-frame":wrap(mount_frames.inspect,STAFF),"record-mount":wrap(mount_frames.record,STAFF),
+    "mount-recheck":wrap(mount_frames.recheck_queue,STAFF),
 }
 NO_REPLAY=frozenset({
     "shore-map","site-capacity","site-agenda","cloth-stock","cloth-conditions","cloth-renewals","material-card",
     "cloth-witness","wind-alert","wind-window","compare-wind","wind-coverage","wind-watch","cloth-exposure","compare-quote","replay-position",
-    "stage-docket","inspect-live-signature",
+    "stage-docket","inspect-live-signature","frame-stock","mount-recheck",
 })

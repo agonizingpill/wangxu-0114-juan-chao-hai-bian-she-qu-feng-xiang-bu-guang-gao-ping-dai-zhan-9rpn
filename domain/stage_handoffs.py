@@ -1,7 +1,7 @@
 """Verify site witnesses, bind fallback positions and observe what actually performed."""
 from runtime.errors import BusinessError
 
-from domain import cloth_ledger, position_ranking, shore_map, wind_windows
+from domain import cloth_ledger, mount_frames, position_ranking, shore_map, wind_windows
 from domain.input import boolean, choice, code, integer, require_row, transition
 
 
@@ -59,7 +59,14 @@ def sign(conn,data):
     draft=next((row for row in from_quote["options"] if row["position"]==position),None)
     if not draft:
         raise BusinessError("Choose an actual quoted alternative position")
-    active,_,checksum=position_ranking.candidates(conn,docket,when)
+    try:
+        active,_,checksum=position_ranking.candidates(conn,docket,when)
+    except BusinessError as error:
+        # A late mount record can hold the cloth after this quote was prepared;
+        # the old paper still cannot be signed, it has to be recomputed.
+        if error.code!="business_rule":
+            raise
+        raise BusinessError("Wind, occupancy or cloth conditions changed; recompute the route") from error
     if checksum!=from_quote["snapshot"] or position not in {row["position"] for row in active}:
         raise BusinessError("Wind, occupancy or cloth conditions changed; recompute the route")
     proof=marker(conn,code(data,"witness"))
@@ -69,12 +76,19 @@ def sign(conn,data):
         raise BusinessError("The field witness must match this available position, current wind and cloth purpose")
     if not 0<=when-proof["observed"]<=900:
         raise BusinessError("On-site witness must be current within fifteen minutes")
+    chosen=None
+    if mount_frames.frames_registered(conn):
+        chosen=mount_frames.choose_frame(conn,actual["code"],shore_map.point(conn,position),
+                                         draft["gust"],data.get("frame"))
+        mount_frames.attach(conn,chosen["code"])
     cloth_ledger.use(conn,actual["code"],when)
-    conn.execute("INSERT INTO reshuffle_signatures VALUES(?,?,?,?,?,?)",
-                 (identifier,docket["code"],position,from_quote["quote"],proof["code"],when))
+    conn.execute("INSERT INTO reshuffle_signatures VALUES(?,?,?,?,?,?,?)",
+                 (identifier,docket["code"],position,from_quote["quote"],proof["code"],when,
+                  chosen["code"] if chosen else None))
     conn.execute("UPDATE stage_dockets SET state='confirmed' WHERE code=?",(docket["code"],))
     transition(conn,docket["code"],"display-signed",identifier)
-    return {"docket":docket["code"],"destination":position,"signature":identifier,"state":"confirmed"}
+    return {"docket":docket["code"],"destination":position,"signature":identifier,
+            "frame":chosen["code"] if chosen else None,"state":"confirmed"}
 
 
 def close(conn,data):
@@ -90,6 +104,15 @@ def close(conn,data):
     kept=boolean(data,"retained")
     evidence=position_ranking.quote(conn,accepted["quote"])
     selected=next(entry for entry in evidence["options"] if entry["position"]==accepted["destination"])
+    if accepted["frame"]:
+        outcome=data.get("mount_outcome","normal")
+        mount_frames.record_performance(conn,{
+            "reference":f"MOUNT-{reference}","docket":current["code"],"cloth":current["cloth"],
+            "frame":accepted["frame"],"position":accepted["destination"],
+            "bulletin":selected["bulletin"],"observed":stamp,"gust":selected["gust"],
+            "outcome":outcome,"source":"performance",
+        })
+        mount_frames.settle(conn,accepted["frame"],kept and outcome=="normal")
     position_ranking.add_observation(conn,{
         "reference":f"EDGE-{reference}","position":accepted["destination"],
         "purpose":cloth_ledger.cloth(conn,current["cloth"])["purpose"],

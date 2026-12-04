@@ -14,7 +14,8 @@
 4. 贝棚主位临时加入十人，只给本组留下十四人容量，旧推荐失效。
 5. 现场核实潮阶备位、适配的布幅和当地公告。
 6. 新候选绑同一现场签后签一次潮阶演出位。
-7. 演出结束填现场十七人到场、布料留展，纳入未来资料。
+7. 签时借一个已复检的实物架；演出结束填现场十七人到场、布料留展，并把架子放回。
+8. 若现场记录来得迟又记了松脱，新候选和旧签都作废，按复检清单先查该查的一侧。
 
 ## 启动
 
@@ -29,4 +30,4 @@ docker compose up -d --build --wait
 
 `POST /session` 传 `role` 与 `password` 取得演示令牌，三密码为 `admin-demo`、`operator-demo`、`viewer-demo`。命令通过 `POST /commands/<command>` 执行。 `GET /health` 返回健康， `python3 -m app commands --role operator` 列出操作集。
 
-仅使用 Python 3.11.2 标准库，SQLite 保存各类现场证据和状态，运行配置与访问规则见 docs。 [物料和占位](docs/shore-constraints.md) [排序和复盘](docs/rolling-stage-model.md) [现场签领](docs/field-signoff.md)。MIT License。
+仅使用 Python 3.11.2 标准库，SQLite 保存各类现场证据和状态，运行配置与访问规则见 docs。 [物料和占位](docs/shore-constraints.md) [排序和复盘](docs/rolling-stage-model.md) [现场签领](docs/field-signoff.md) [架子与复检](docs/mount-recheck.md)。MIT License。
